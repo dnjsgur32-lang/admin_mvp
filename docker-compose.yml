@@ -1,0 +1,34 @@
+services:
+  db:
+    image: mariadb:11.0.4
+    container_name: admin_mvp_db
+    environment:
+      MARIADB_ROOT_PASSWORD: root1234
+      MARIADB_DATABASE: admin
+      MARIADB_USER: admin
+      MARIADB_PASSWORD: admin1234
+      TZ: Asia/Seoul
+    ports:
+      - "3306:3306"
+    volumes:
+      - admin_mvp_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mariadb-admin", "ping", "-h", "localhost", "-uadmin", "-padmin1234"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+    container_name: admin_mvp_backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Seoul
+    ports:
+      - "8080:8080"
+
+volumes:
+  admin_mvp_db_data:
