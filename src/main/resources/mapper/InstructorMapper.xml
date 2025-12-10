@@ -1,47 +1,83 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE mapper
-        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 
 <mapper namespace="com.ljh.admin_mvp.mapper.InstructorMapper">
 
     <!--
-        강사 목록 조회
-        - 지점/종목/상태/키워드 필터
-        - 종목은 instructor_sport 조인
-        - sports는 문자열 집계(GROUP_CONCAT)로 목록 화면에 맞춤
+      [가정 테이블/컬럼]
+      - instructor(i)
+        instructor_id
+        instructor_nm
+        phone_no
+        branch_id
+        instructor_status_cd
+        del_yn
+
+      - branch(b)
+        branch_id
+        branch_nm
+
+      - instructor_sport(is)
+        instructor_id
+        sport_id
+        main_yn
+
+      - sport(s)
+        sport_id
+        sport_nm
+
+      - code(cs) : 상태명 표기용(없으면 LEFT JOIN 제거)
+        grp_cd
+        cd
+        cd_nm
     -->
-    <select id="findInstructorList" resultType="com.ljh.admin_mvp.dto.InstructorListRow">
+
+    <select id="selectInstructorList"
+            parameterType="com.ljh.admin_mvp.dto.InstructorListQuery"
+            resultType="com.ljh.admin_mvp.dto.InstructorListRow">
 
         SELECT
-        i.instructor_id AS instructorId,
-        i.instructor_nm AS name,
-        i.branch_id     AS branchId,
-        b.branch_nm     AS branchName,
-        GROUP_CONCAT(s.sport_nm ORDER BY isr.sort_seq SEPARATOR ', ') AS sports,
-        i.instructor_status_cd AS statusCd,
-        CASE i.instructor_status_cd
-        WHEN 'ACTIVE' THEN '재직'
-        WHEN 'LEAVE' THEN '휴직'
-        WHEN 'RETIRED' THEN '퇴사'
-        ELSE '기타'
-        END AS statusName,
-        i.phone_no AS phone
+        i.instructor_id          AS instructorId,
+        i.instructor_nm          AS name,
+        i.phone_no               AS phone,
+
+        i.branch_id              AS branchId,
+        b.branch_nm              AS branchName,
+
+        i.instructor_status_cd   AS statusCd,
+        cs.cd_nm                 AS statusName,
+
+        ms.sport_nm              AS mainSportName
+
         FROM instructor i
-        JOIN branch b ON b.branch_id = i.branch_id
-        LEFT JOIN instructor_sport isr ON isr.instructor_id = i.instructor_id
-        LEFT JOIN sport s ON s.sport_id = isr.sport_id
+        JOIN branch b
+        ON b.branch_id = i.branch_id
+
+        <!-- 상태 코드명 조인(테이블 없으면 이 블록 제거) -->
+        LEFT JOIN code cs
+        ON cs.grp_cd = 'INSTRUCTOR_STATUS'
+        AND cs.cd = i.instructor_status_cd
+
+        <!-- 대표 종목만 가져오기 -->
+        LEFT JOIN (
+        SELECT
+        is1.instructor_id,
+        s1.sport_nm
+        FROM instructor_sport is1
+        JOIN sport s1
+        ON s1.sport_id = is1.sport_id
+        WHERE is1.main_yn = 'Y'
+        ) ms
+        ON ms.instructor_id = i.instructor_id
+
         WHERE i.del_yn = 'N'
 
         <if test="branchId != null">
             AND i.branch_id = #{branchId}
         </if>
 
-        <if test="statusCd != null and statusCd != ''">
-            AND i.instructor_status_cd = #{statusCd}
-        </if>
-
-        <!-- 종목 필터는 조인 테이블 기준 -->
+        <!-- 종목 필터: 보유 종목 전체 기준 -->
         <if test="sportId != null">
             AND EXISTS (
             SELECT 1
@@ -51,6 +87,10 @@
             )
         </if>
 
+        <if test="statusCd != null and statusCd != ''">
+            AND i.instructor_status_cd = #{statusCd}
+        </if>
+
         <if test="keyword != null and keyword != ''">
             AND (
             i.instructor_nm LIKE CONCAT('%', #{keyword}, '%')
@@ -58,23 +98,21 @@
             )
         </if>
 
-        GROUP BY i.instructor_id, i.instructor_nm, i.branch_id, b.branch_nm, i.instructor_status_cd, i.phone_no
         ORDER BY i.instructor_id DESC
-        LIMIT #{limit} OFFSET #{offset}
+        LIMIT #{size} OFFSET #{offset}
     </select>
 
-    <!-- 카운트 -->
-    <select id="countInstructorList" resultType="long">
-        SELECT COUNT(*)
+
+    <select id="countInstructorList"
+            parameterType="com.ljh.admin_mvp.dto.InstructorListQuery"
+            resultType="long">
+
+        SELECT COUNT(1)
         FROM instructor i
         WHERE i.del_yn = 'N'
 
         <if test="branchId != null">
             AND i.branch_id = #{branchId}
-        </if>
-
-        <if test="statusCd != null and statusCd != ''">
-            AND i.instructor_status_cd = #{statusCd}
         </if>
 
         <if test="sportId != null">
@@ -86,6 +124,10 @@
             )
         </if>
 
+        <if test="statusCd != null and statusCd != ''">
+            AND i.instructor_status_cd = #{statusCd}
+        </if>
+
         <if test="keyword != null and keyword != ''">
             AND (
             i.instructor_nm LIKE CONCAT('%', #{keyword}, '%')
@@ -93,127 +135,5 @@
             )
         </if>
     </select>
-
-    <!-- 상세 기본정보 -->
-    <select id="findInstructorDetailBase" resultType="com.ljh.admin_mvp.dto.InstructorDetailResponse">
-        SELECT
-            i.instructor_id AS instructorId,
-            i.instructor_nm AS name,
-            i.phone_no AS phone,
-            i.email_addr AS email,
-
-            i.branch_id AS branchId,
-            b.branch_nm AS branchName,
-
-            i.instructor_status_cd AS statusCd,
-            CASE i.instructor_status_cd
-                WHEN 'ACTIVE' THEN '재직'
-                WHEN 'LEAVE' THEN '휴직'
-                WHEN 'RETIRED' THEN '퇴사'
-                ELSE '기타'
-                END AS statusName,
-
-            i.intro_txt AS intro,
-            i.career_txt AS career,
-            i.cert_txt AS cert,
-
-            DATE_FORMAT(i.join_dt, '%Y-%m-%d') AS joinDt,
-            DATE_FORMAT(i.retire_dt, '%Y-%m-%d') AS retireDt
-        FROM instructor i
-                 JOIN branch b ON b.branch_id = i.branch_id
-        WHERE i.instructor_id = #{instructorId}
-          AND i.del_yn = 'N'
-    </select>
-
-    <!-- 상세 종목 -->
-    <select id="findInstructorSports" resultType="com.ljh.admin_mvp.dto.InstructorDetailResponse$SportSimple">
-        SELECT
-            s.sport_id AS sportId,
-            s.sport_nm AS sportName,
-            isr.main_yn AS mainYn
-        FROM instructor_sport isr
-                 JOIN sport s ON s.sport_id = isr.sport_id
-        WHERE isr.instructor_id = #{instructorId}
-        ORDER BY isr.main_yn DESC, isr.sort_seq ASC
-    </select>
-
-    <!-- 등록 -->
-    <insert id="insertInstructor">
-        INSERT INTO instructor
-        (instructor_nm, phone_no, email_addr, branch_id, instructor_status_cd,
-        intro_txt, career_txt, cert_txt, join_dt)
-        VALUES
-        (#{name}, #{phone}, #{email}, #{branchId}, #{statusCd},
-        #{intro}, #{career}, #{cert},
-        <choose>
-            <when test="joinDt != null and joinDt != ''">
-                STR_TO_DATE(#{joinDt}, '%Y-%m-%d')
-            </when>
-            <otherwise>
-                NULL
-            </otherwise>
-        </choose>
-        )
-    </insert>
-
-    <select id="lastInsertId" resultType="long">
-        SELECT LAST_INSERT_ID()
-    </select>
-
-    <!-- 강사-종목 초기화 -->
-    <delete id="deleteInstructorSports">
-        DELETE FROM instructor_sport WHERE instructor_id = #{instructorId}
-    </delete>
-
-    <!-- 강사-종목 추가 -->
-    <insert id="insertInstructorSport">
-        INSERT INTO instructor_sport(instructor_id, sport_id, main_yn, sort_seq)
-        VALUES(#{instructorId}, #{sportId}, #{mainYn}, #{sortSeq})
-    </insert>
-
-    <!-- 수정 -->
-    <update id="updateInstructor">
-        UPDATE instructor
-        SET
-        instructor_nm = #{name},
-        phone_no = #{phone},
-        email_addr = #{email},
-        branch_id = #{branchId},
-        intro_txt = #{intro},
-        career_txt = #{career},
-        cert_txt = #{cert},
-        join_dt =
-        <choose>
-            <when test="joinDt != null and joinDt != ''">#{joinDt}</when>
-            <otherwise>NULL</otherwise>
-        </choose>,
-        updated_at = NOW()
-        WHERE instructor_id = #{instructorId}
-        AND del_yn = 'N'
-    </update>
-
-    <!-- 상태 변경(퇴사 포함) -->
-    <update id="updateInstructorStatus">
-        UPDATE instructor
-        SET
-        instructor_status_cd = #{statusCd},
-        retire_dt =
-        CASE
-        WHEN #{statusCd} = 'RETIRED'
-        THEN
-        <choose>
-            <when test="retireDt != null and retireDt != ''">
-                STR_TO_DATE(#{retireDt}, '%Y-%m-%d')
-            </when>
-            <otherwise>
-                CURDATE()
-            </otherwise>
-        </choose>
-        ELSE NULL
-        END,
-        updated_at = NOW()
-        WHERE instructor_id = #{instructorId}
-        AND del_yn = 'N'
-    </update>
 
 </mapper>

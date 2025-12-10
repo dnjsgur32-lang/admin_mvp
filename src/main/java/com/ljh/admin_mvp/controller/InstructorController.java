@@ -1,13 +1,12 @@
 package com.ljh.admin_mvp.controller;
 
-import com.ljh.admin_mvp.dto.*;
+import com.ljh.admin_mvp.dto.InstructorListQuery;
+import com.ljh.admin_mvp.dto.InstructorListResponse;
 import com.ljh.admin_mvp.service.InstructorService;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 강사 관리 API
- */
 @RestController
 @RequestMapping("/api/instructors")
 public class InstructorController {
@@ -18,53 +17,17 @@ public class InstructorController {
         this.instructorService = instructorService;
     }
 
-    // 1) 목록
+    /**
+     * 강사 목록 API
+     * 예)
+     * /api/instructors?page=1&size=10
+     * /api/instructors?branchId=1
+     * /api/instructors?sportId=2
+     * /api/instructors?statusCd=ACTIVE
+     * /api/instructors?keyword=홍
+     */
     @GetMapping
-    public PageResponse<InstructorListRow> list(
-            @RequestParam(required = false) Integer page,
-            @RequestParam(required = false) Integer size,
-            @RequestParam(required = false) Long branchId,
-            @RequestParam(required = false) Long sportId,
-            @RequestParam(required = false) String statusCd,
-            @RequestParam(required = false) String keyword
-    ) {
-        return instructorService.getInstructorList(page, size, branchId, sportId, statusCd, keyword);
-    }
-
-    // 2) 상세
-    @GetMapping("/{id}")
-    public ResponseEntity<InstructorDetailResponse> detail(@PathVariable("id") Long id) {
-        InstructorDetailResponse res = instructorService.getInstructorDetail(id);
-        if (res == null) return ResponseEntity.notFound().build();
-        return ResponseEntity.ok(res);
-    }
-
-    // 3) 등록
-    @PostMapping
-    public ResponseEntity<?> create(@RequestBody InstructorUpsertRequest req) {
-        Long newId = instructorService.createInstructor(req);
-        return ResponseEntity.ok(newId);
-    }
-
-    // 4) 수정
-    @PutMapping("/{id}")
-    public ResponseEntity<?> update(
-            @PathVariable("id") Long id,
-            @RequestBody InstructorUpsertRequest req
-    ) {
-        boolean ok = instructorService.updateInstructor(id, req);
-        if (!ok) return ResponseEntity.notFound().build();
-        return ResponseEntity.ok("OK");
-    }
-
-    // 5) 상태 변경(퇴사 포함)
-    @PatchMapping("/{id}/status")
-    public ResponseEntity<?> changeStatus(
-            @PathVariable("id") Long id,
-            @RequestBody InstructorStatusRequest req
-    ) {
-        boolean ok = instructorService.changeStatus(id, req);
-        if (!ok) return ResponseEntity.notFound().build();
-        return ResponseEntity.ok("OK");
+    public InstructorListResponse list(InstructorListQuery query) {
+        return instructorService.getInstructorList(query);
     }
 }
